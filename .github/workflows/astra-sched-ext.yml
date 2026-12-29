@@ -50,3 +50,12 @@ jobs:
           make -C tools/sched_ext scx_astra \
             VMLINUX_BTF="$GITHUB_WORKSPACE/vmlinux" \
             CLANG=clang
+
+      - name: Smoke-test userspace command-line handling
+        run: |
+          tools/sched_ext/build/bin/scx_astra -h
+          set +e
+          tools/sched_ext/build/bin/scx_astra -a 0
+          status=$?
+          set -e
+          test "$status" -eq 2
