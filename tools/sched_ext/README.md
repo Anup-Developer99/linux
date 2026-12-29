@@ -311,7 +311,9 @@ runtime observability.
   accounting and avoids strict-priority queues.
 - The loader reports cumulative runtime counters every five seconds:
   CPU-selection calls, previous-CPU reuse, idle selections, batch enqueues
-  and accelerator-hint enqueues. Use `-q` to disable periodic output.
+  and accelerator-hint enqueues. Previous-CPU reuse is a placement proxy, not
+  a direct cache-hit measurement. These are scheduler counters, not hardware
+  performance counters. Use `-q` to suppress periodic output.
 
 Build only this scheduler with:
 
