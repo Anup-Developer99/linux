@@ -1,0 +1,63 @@
+name: Astra sched_ext build
+
+on:
+  push:
+    branches:
+      - "astra/**"
+
+concurrency:
+  group: astra-sched-ext-${{ github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-astra:
+    name: Build Astra sched_ext scheduler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out kernel source
+        uses: actions/checkout@v4
+
+      - name: Install kernel and BPF build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            bc bison build-essential clang dwarves flex gcc git libcap-dev \
+            libelf-dev libncurses-dev libssl-dev libzstd-dev llvm make \
+            pkg-config zlib1g-dev
+
+      - name: Configure kernel with sched_ext and BTF
+        run: |
+          make defconfig
+          scripts/config --enable BPF
+          scripts/config --enable BPF_SYSCALL
+          scripts/config --enable BPF_JIT
+          scripts/config --enable SCHED_CLASS_EXT
+          scripts/config --enable DEBUG_INFO
+          scripts/config --enable DEBUG_INFO_DWARF5
+          scripts/config --enable DEBUG_INFO_BTF
+          make olddefconfig
+          grep -E '^(CONFIG_BPF|CONFIG_BPF_SYSCALL|CONFIG_BPF_JIT|CONFIG_SCHED_CLASS_EXT|CONFIG_DEBUG_INFO_BTF)=' .config
+
+      - name: Build vmlinux with BTF
+        run: make -j2 vmlinux
+
+      - name: Build Astra scheduler with warnings as errors
+        run: |
+          make -C tools/sched_ext scx_astra \
+            VMLINUX_BTF="$GITHUB_WORKSPACE/vmlinux" \
+            CLANG=clang
+          test -s tools/sched_ext/build/obj/sched_ext/scx_astra.bpf.o
+          test -s tools/sched_ext/build/include/scx_astra.bpf.skel.h
+
+      - name: Smoke-test userspace command-line handling
+        run: |
+          tools/sched_ext/build/bin/scx_astra -h
+          set +e
+          tools/sched_ext/build/bin/scx_astra -a 0
+          status=$?
+          set -e
+          test "$status" -eq 2
