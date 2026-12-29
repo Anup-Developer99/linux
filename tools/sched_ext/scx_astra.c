@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <libgen.h>
 #include <bpf/bpf.h>
@@ -134,6 +135,12 @@ int main(int argc, char **argv)
 	SCX_OPS_LOAD(skel, astra_ops, scx_astra, uei);
 	link = SCX_OPS_ATTACH(skel, astra_ops, scx_astra);
 	stats_fd = bpf_map__fd(skel->maps.astra_stats);
+	if (stats_fd < 0) {
+		fprintf(stderr, "Failed to access Astra statistics map\\n");
+		bpf_link__destroy(link);
+		scx_astra__destroy(skel);
+		return 1;
+	}
 
 	fprintf(stderr, "Astra scheduler active; press Ctrl-C to detach.\n");
 	if (accel_tgid)
