@@ -4,7 +4,7 @@
  *
  * CPU placement continues to use sched_ext's default selector so Linux keeps
  * ownership of affinity, idle-CPU and architecture-specific topology policy.
- * Astra adds explicit workload hints and low-overhead counters that make its
+ * Astra adds explicit workload hints and runtime counters that make its
  * placement behaviour observable.
  *
  * Accelerator tags are administrator-supplied hints for CPU-side submission
