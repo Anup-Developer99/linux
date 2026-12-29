@@ -1,13 +1,12 @@
 name: Astra sched_ext build
 
 on:
-  pull_request:
-    paths:
-      - "tools/sched_ext/**"
-      - ".github/workflows/astra-sched-ext.yml"
+  push:
+    branches:
+      - "astra/**"
 
 concurrency:
-  group: astra-sched-ext-${{ github.event.pull_request.number || github.ref_name }}
+  group: astra-sched-ext-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:
