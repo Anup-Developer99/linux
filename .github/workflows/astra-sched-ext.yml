@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y \
             bc bison build-essential clang dwarves flex gcc git libcap-dev \
-            libelf-dev libncurses-dev libssl-dev libzstd-dev llvm make pahole \
+            libelf-dev libncurses-dev libssl-dev libzstd-dev llvm make \
             pkg-config zlib1g-dev
 
       - name: Configure kernel with sched_ext and BTF
