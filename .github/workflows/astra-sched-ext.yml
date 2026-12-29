@@ -1,13 +1,14 @@
 name: Astra sched_ext build
 
 on:
-  push:
-    branches:
-      - "astra/**"
   pull_request:
     paths:
       - "tools/sched_ext/**"
       - ".github/workflows/astra-sched-ext.yml"
+
+concurrency:
+  group: astra-sched-ext-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -50,6 +51,8 @@ jobs:
           make -C tools/sched_ext scx_astra \
             VMLINUX_BTF="$GITHUB_WORKSPACE/vmlinux" \
             CLANG=clang
+          test -s tools/sched_ext/build/obj/sched_ext/scx_astra.bpf.o
+          test -s tools/sched_ext/build/include/scx_astra.bpf.skel.h
 
       - name: Smoke-test userspace command-line handling
         run: |
