@@ -292,46 +292,55 @@ Auto-detecting system features:
 Seeing `llvm: [ OFF ]` here is not an issue. You can safely ignore.
 
 
-## scx_anup
+## scx_astra
 
-An experimental ANUP scheduler prototype combining the kernel's default CPU
-selection heuristics with lightweight workload hints.
+Astra is an experimental sched_ext scheduler prototype that combines the
+kernel's default CPU-placement heuristics with bounded workload hints and
+runtime observability.
 
-- CPU placement delegates to `scx_bpf_select_cpu_dfl()`, passing the previous
-  CPU as a locality hint. This deliberately preserves the kernel's own
-  affinity, idle-CPU and topology-aware selection policy instead of duplicating
-  architecture-specific topology logic.
+- CPU selection uses `scx_bpf_select_cpu_dfl()` and passes the previous CPU
+  as a locality hint. Linux retains responsibility for CPU affinity, idle-CPU
+  selection and architecture-specific topology decisions.
 - `SCHED_BATCH` tasks receive a small virtual-time penalty to distinguish
-  throughput-oriented work from ordinary latency-sensitive work.
-- The userspace loader accepts `-a TGID` to mark one process as
+  throughput-oriented work from latency-sensitive work.
+- The userspace loader accepts `-a TGID` to mark a process as
   accelerator-associated. This is an explicit advisory hint for CPU-side
   accelerator submission / coordination threads; it is **not** automatic GPU
-  or NPU detection and does not schedule work onto an accelerator.
-- All tasks remain on one weighted-vtime dispatch queue. The prototype does
-  not introduce strict-priority queues or bypass normal task-weight charging.
+  or NPU detection and does not dispatch work to an accelerator.
+- A shared weighted-vtime dispatch queue preserves normal task-weight
+  accounting and avoids strict-priority queues.
+- The loader reports cumulative runtime counters every five seconds:
+  CPU-selection calls, previous-CPU reuse, idle selections, batch enqueues
+  and accelerator-hint enqueues. Use `-q` to disable periodic output.
 
 Build only this scheduler with:
 
 ```bash
-make -C tools/sched_ext scx_anup
+make -C tools/sched_ext scx_astra
 ```
 
 Run it with:
 
 ```bash
-sudo tools/sched_ext/build/bin/scx_anup
+sudo tools/sched_ext/build/bin/scx_astra
 ```
 
 Optionally tag a process by its TGID:
 
 ```bash
-sudo tools/sched_ext/build/bin/scx_anup -a <TGID>
+sudo tools/sched_ext/build/bin/scx_astra -a <TGID>
 ```
 
-The scheduler is experimental. The default selector's exact topology and cache
-placement policy is kernel-version-dependent. Accelerator hints must be
-provided by an administrator and should only be used for processes whose
-CPU-side work benefits from a small latency preference. Benchmark representative
-workloads before deployment. sched_ext automatically falls back to the fair
-scheduler if the BPF scheduler exits or the kernel detects a sched_ext error.
+Disable periodic statistics with:
 
+```bash
+sudo tools/sched_ext/build/bin/scx_astra -q
+```
+
+Astra is experimental and is not a replacement for the production fair
+scheduler. Its placement behaviour follows the running kernel's default
+sched_ext selector and can vary by kernel version. Accelerator hints must be
+provided explicitly and should be benchmarked against an untagged baseline.
+Validate builds and representative workloads before deployment; sched_ext
+provides fallback to the fair scheduler when a BPF scheduler exits or the
+kernel detects a sched_ext error.
