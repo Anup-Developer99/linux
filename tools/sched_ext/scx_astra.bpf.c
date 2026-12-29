@@ -2,13 +2,12 @@
 /*
  * Astra hardware-aware sched_ext scheduler.
  *
- * CPU placement continues to use sched_ext's default selector so Linux keeps
- * ownership of affinity, idle-CPU and architecture-specific topology policy.
- * Astra adds explicit workload hints and runtime counters that make its
- * placement behaviour observable.
+ * CPU placement uses the kernel's default sched_ext selector, preserving
+ * affinity, idle-CPU and architecture-specific topology handling. Astra adds
+ * bounded workload hints and per-CPU runtime counters.
  *
- * Accelerator tags are administrator-supplied hints for CPU-side submission
- * threads. They are not automatic GPU/NPU detection or accelerator dispatch.
+ * Accelerator tags are explicit hints for CPU-side submission threads. They
+ * are not automatic GPU/NPU detection or accelerator dispatch.
  */
 #include <scx/common.bpf.h>
 
@@ -30,9 +29,9 @@ struct astra_stats {
 static u64 vtime_now;
 UEI_DEFINE(uei);
 
-/* Single-entry array: atomic counters are cheap to read from userspace. */
+/* Per-CPU counters avoid a contended global atomic on scheduler hot paths. */
 struct {
-	__uint(type, BPF_MAP_TYPE_ARRAY);
+	__uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
 	__type(key, __u32);
 	__type(value, struct astra_stats);
 	__uint(max_entries, 1);
@@ -64,11 +63,11 @@ s32 BPF_STRUCT_OPS(astra_select_cpu, struct task_struct *p,
 
 	stats = get_stats();
 	if (stats) {
-		__sync_fetch_and_add(&stats->select_calls, 1);
+		stats->select_calls++;
 		if (prev_cpu >= 0 && cpu == prev_cpu)
-			__sync_fetch_and_add(&stats->previous_cpu_reuse, 1);
+			stats->previous_cpu_reuse++;
 		if (is_idle)
-			__sync_fetch_and_add(&stats->idle_selections, 1);
+			stats->idle_selections++;
 	}
 
 	if (is_idle)
@@ -91,14 +90,14 @@ void BPF_STRUCT_OPS(astra_enqueue, struct task_struct *p, u64 enq_flags)
 	if (p->policy == ASTRA_SCHED_BATCH) {
 		vtime += ASTRA_BATCH_PENALTY;
 		if (stats)
-			__sync_fetch_and_add(&stats->batch_enqueues, 1);
+			stats->batch_enqueues++;
 	}
 
 	accelerator_hint = bpf_map_lookup_elem(&accel_tasks, &tgid);
 	if (accelerator_hint && *accelerator_hint) {
 		vtime = vtime > ASTRA_ACCEL_BIAS ? vtime - ASTRA_ACCEL_BIAS : 0;
 		if (stats)
-			__sync_fetch_and_add(&stats->accelerator_hints, 1);
+			stats->accelerator_hints++;
 	}
 
 	scx_bpf_dsq_insert_vtime(p, ASTRA_SHARED_DSQ, SCX_SLICE_DFL,
@@ -118,8 +117,9 @@ void BPF_STRUCT_OPS(astra_running, struct task_struct *p)
 
 void BPF_STRUCT_OPS(astra_stopping, struct task_struct *p, bool runnable)
 {
-	u64 delta = scale_by_task_weight_inverse(p,
-						 SCX_SLICE_DFL - p->scx.slice);
+	u64 used_slice = p->scx.slice < SCX_SLICE_DFL ?
+			 SCX_SLICE_DFL - p->scx.slice : 0;
+	u64 delta = scale_by_task_weight_inverse(p, used_slice);
 
 	scx_bpf_task_set_dsq_vtime(p, p->scx.dsq_vtime + delta);
 }
