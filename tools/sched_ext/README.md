@@ -309,6 +309,10 @@ runtime observability.
   or NPU detection and does not dispatch work to an accelerator.
 - A shared weighted-vtime dispatch queue preserves normal task-weight
   accounting and avoids strict-priority queues.
+- Runtime counters use a per-CPU BPF array to avoid a contended global atomic
+  counter on scheduler hot paths; the userspace loader aggregates CPU values.
+- The loader installs an optional TGID hint only after the BPF maps are loaded
+  and before the scheduler is attached.
 - The loader reports cumulative runtime counters every five seconds:
   CPU-selection calls, previous-CPU reuse, idle selections, batch enqueues
   and accelerator-hint enqueues. Previous-CPU reuse is a placement proxy, not
